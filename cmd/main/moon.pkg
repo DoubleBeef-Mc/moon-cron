@@ -1,0 +1,5 @@
+// import {
+//   "DoubleBeef-Mc/moon-cron" @lib,
+// }
+
+pkgtype(kind: "executable")
