@@ -15,12 +15,12 @@ version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = ""
+repository = "https://github.com/DoubleBeef-Mc/moon-cron"
 
 license = "Apache-2.0"
 
-keywords = [ ]
+keywords = [ "cron", "schedule", "datetime" ]
 
 preferred_target = "wasm"
 
-description = ""
+description = "Cron 表达式解析与下次触发时间计算库：解析校验、触发预览、人话描述"
