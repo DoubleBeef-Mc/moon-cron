@@ -335,3 +335,64 @@ pub fn Cron::next_n(self : Cron, from : DateTime, n : Int) -> Array[DateTime] {
   }
   out
 }
+
+///|
+fn join_ints(xs : Array[Int]) -> String {
+  let buf = StringBuilder()
+  for i in 0..<xs.length() {
+    if i > 0 {
+      buf.write_string("、")
+    }
+    buf.write_string(xs[i].to_string())
+  }
+  buf.to_string()
+}
+
+///|
+/// 把表达式翻成人话，如 38 9 * * * → 每天 09:38。
+pub fn Cron::describe(self : Cron) -> String {
+  let weekday_names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+  let mut when = ""
+  if self.months.length() < 12 {
+    when = when + join_ints(self.months) + "月"
+  }
+  if self.dom_restricted && self.dow_restricted {
+    when = when + join_ints(self.days) + "日或"
+    for i in 0..<self.weekdays.length() {
+      if i > 0 {
+        when = when + "、"
+      }
+      when = when + weekday_names[self.weekdays[i]]
+    }
+  } else if self.dom_restricted {
+    when = when + "每月" + join_ints(self.days) + "日"
+  } else if self.dow_restricted {
+    when = when + "每"
+    for i in 0..<self.weekdays.length() {
+      if i > 0 {
+        when = when + "、"
+      }
+      when = when + weekday_names[self.weekdays[i]]
+    }
+  } else if when.length() == 0 {
+    when = "每天"
+  }
+  let mut at = ""
+  if self.hours.length() == 24 && self.minutes.length() == 60 {
+    at = "每分钟"
+  } else if self.hours.length() == 24 {
+    at = "每小时的" + join_ints(self.minutes) + "分"
+  } else if self.minutes.length() == 60 {
+    at = join_ints(self.hours) + "点的每一分钟"
+  } else {
+    for hi in 0..<self.hours.length() {
+      for mi in 0..<self.minutes.length() {
+        if at.length() > 0 {
+          at = at + "、"
+        }
+        at = at + pad2(self.hours[hi]) + ":" + pad2(self.minutes[mi])
+      }
+    }
+  }
+  when + " " + at
+}
