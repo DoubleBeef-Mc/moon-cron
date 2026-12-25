@@ -32,11 +32,14 @@ pub fn is_leap_year(year : Int) -> Bool {
 
 ///|
 pub fn days_in_month(year : Int, month : Int) -> Int {
-  match month {
-    1 | 3 | 5 | 7 | 8 | 10 | 12 => 31
-    4 | 6 | 9 | 11 => 30
-    2 => if is_leap_year(year) { 29 } else { 28 }
-    _ => 0
+  if month == 2 {
+    if is_leap_year(year) { 29 } else { 28 }
+  } else if month == 4 || month == 6 || month == 9 || month == 11 {
+    30
+  } else if month >= 1 && month <= 12 {
+    31
+  } else {
+    0
   }
 }
 
@@ -44,7 +47,7 @@ pub fn days_in_month(year : Int, month : Int) -> Int {
 /// 自 1970-01-01 起的天数（Howard Hinnant days_from_civil 算法）。
 fn days_from_civil(y0 : Int, m : Int, d : Int) -> Int {
   let y = if m <= 2 { y0 - 1 } else { y0 }
-  let era = if y >= 0 { y } else { y - 399 } / 400
+  let era = (if y >= 0 { y } else { y - 399 }) / 400
   let yoe = y - era * 400
   let mp = if m > 2 { m - 3 } else { m + 9 }
   let doy = (153 * mp + 2) / 5 + d - 1
@@ -68,4 +71,132 @@ fn pad2(n : Int) -> String {
 ///|
 pub fn DateTime::to_string(self : DateTime) -> String {
   "\{self.year}-\{pad2(self.month)}-\{pad2(self.day)} \{pad2(self.hour)}:\{pad2(self.minute)}"
+}
+
+///|
+fn split_by(s : String, sep : Char) -> Array[String] {
+  let out : Array[String] = []
+  let buf = StringBuilder()
+  for ch in s {
+    if ch == sep {
+      out.push(buf.to_string())
+      buf.reset()
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  out.push(buf.to_string())
+  out
+}
+
+///|
+fn parse_uint(s : String) -> Int? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut n = 0
+  for ch in s {
+    if ch < '0' || ch > '9' {
+      return None
+    }
+    n = n * 10 + (ch.to_int() - 48)
+  }
+  Some(n)
+}
+
+///|
+fn contains(xs : Array[Int], v : Int) -> Bool {
+  for x in xs {
+    if x == v {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// 解析一段字段，如 "*"、"1,15"、"1-5"、"*/15"、"1-30/2"。
+/// lo/hi 为该段合法范围，name 用于报错定位。
+fn parse_field(
+  text : String,
+  lo : Int,
+  hi : Int,
+  name : String,
+) -> Result[Array[Int], String] {
+  let values : Array[Int] = []
+  for item in split_by(text, ',') {
+    if item.length() == 0 {
+      return Err(name + "段有空列表项: " + text)
+    }
+    // 步长
+    let slash = split_by(item, '/')
+    if slash.length() > 2 {
+      return Err(name + "段步长写法不对: " + item)
+    }
+    let mut step = 1
+    if slash.length() == 2 {
+      match parse_uint(slash[1]) {
+        Some(s) =>
+          if s == 0 {
+            return Err(name + "段步长不能为 0: " + item)
+          } else {
+            step = s
+          }
+        None => return Err(name + "段步长不是数字: " + item)
+      }
+    }
+    let range = slash[0]
+    let mut start = lo
+    let mut end = hi
+    if range == "*" {
+      // 全范围
+    } else {
+      let dash = split_by(range, '-')
+      if dash.length() == 1 {
+        match parse_uint(dash[0]) {
+          Some(v) => {
+            start = v
+            end = if slash.length() == 2 { hi } else { v }
+          }
+          None => return Err(name + "段不是数字: " + item)
+        }
+      } else if dash.length() == 2 {
+        match (parse_uint(dash[0]), parse_uint(dash[1])) {
+          (Some(a), Some(b)) => {
+            start = a
+            end = b
+          }
+          _ => return Err(name + "段范围不是数字: " + item)
+        }
+      } else {
+        return Err(name + "段范围写法不对: " + item)
+      }
+    }
+    if start < lo || end > hi {
+      return Err(
+        name + "段越界（合法 " + lo.to_string() + "-" + hi.to_string() + "）: " + item,
+      )
+    }
+    if start > end {
+      return Err(name + "段范围反写: " + item)
+    }
+    let mut v = start
+    while v <= end {
+      if !contains(values, v) {
+        values.push(v)
+      }
+      v = v + step
+    }
+  }
+  // 排序（插入排序，集合很小）
+  for i in 1..<values.length() {
+    let mut j = i
+    while j > 0 && values[j - 1] > values[j] {
+      let tmp = values[j - 1]
+      values[j - 1] = values[j]
+      values[j] = tmp
+      j = j - 1
+    }
+  }
+  Ok(values)
 }
