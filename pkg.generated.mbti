@@ -40,6 +40,7 @@ pub(all) struct DateTime {
   hour : Int32
   minute : Int32
 }
+pub fn DateTime::is_valid(Self) -> Bool
 pub fn DateTime::to_string(Self) -> String
 
 // Type aliases

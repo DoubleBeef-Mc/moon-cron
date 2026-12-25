@@ -1,6 +1,13 @@
 ///|
 /// moon-cron: Cron 表达式解析与下次触发时间计算。
-/// 5 段标准格式：分 时 日 月 星期。
+///
+/// 5 段标准格式：分 时 日 月 星期（POSIX 语义）。
+/// 每段支持 `*`、单值、逗号列表、连字符范围、步长。
+/// 日与星期同时限定时满足其一即触发（标准 Cron 或语义）。
+///
+/// 明确不支持（与项目申报书一致）：秒/年份扩展段、Quartz 的
+/// L/W/#/? 符号、@daily 等别名、月份/星期英文缩写、时区与
+/// 夏令时换算。时间按调用方给定的本地时间字段计算。
 
 ///|
 /// 一个本地时间点（不含时区，库不做时区换算）。
@@ -11,6 +18,20 @@ pub(all) struct DateTime {
   day : Int32 // 1-31
   hour : Int32 // 0-23
   minute : Int32 // 0-59
+}
+
+///|
+/// 时间点字段是否合法（月份 1-12、日不超过当月天数、时分在范围内）。
+/// CLI 用它拦截 2026-13-40T25:99 这类输入，库函数本身不做时区换算。
+pub fn DateTime::is_valid(self : DateTime) -> Bool {
+  self.month >= 1 &&
+  self.month <= 12 &&
+  self.day >= 1 &&
+  self.day <= days_in_month(self.year, self.month) &&
+  self.hour >= 0 &&
+  self.hour <= 23 &&
+  self.minute >= 0 &&
+  self.minute <= 59
 }
 
 ///|
@@ -137,6 +158,21 @@ fn parse_field(
   hi : Int32,
   name : String,
 ) -> Result[Array[Int32], String] {
+  // Quartz 符号与英文缩写明确不支持，点名报错
+  for ch in text {
+    if ch == 'L' || ch == 'W' || ch == '#' || ch == '?' {
+      return Err(
+        name + "段不支持 Quartz 符号 " + ch.to_string() + ": " + text,
+      )
+    }
+    if (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') {
+      return Err(
+        name +
+        "段不支持英文缩写（如 JAN/MON），请用数字: " +
+        text,
+      )
+    }
+  }
   let values : Array[Int32] = []
   for item in split_by(text, ',') {
     if item.length() == 0 {
@@ -224,17 +260,37 @@ fn parse_field(
 ///|
 /// 解析 5 段 Cron 表达式：分 时 日 月 星期。
 pub fn parse(expr : String) -> Result[Cron, String] {
+  // @daily 等别名明确不支持，给出等价写法提示而不是笼统报错
+  let trimmed = expr.trim()
+  if trimmed.length() > 0 && trimmed[0] == '@' {
+    return Err(
+      "不支持 @ 别名（如 @daily），请写 5 段表达式，如每天零点写 \"0 0 * * *\"",
+    )
+  }
+  // 段间空白容错：空格、制表符、连续空白都可
   let fields : Array[String] = []
-  for part in split_by(expr, ' ') {
-    if part.length() > 0 {
-      fields.push(part)
+  let buf = StringBuilder()
+  let mut buf_len = 0
+  for ch in expr {
+    if ch == ' ' || ch == '\t' {
+      if buf_len > 0 {
+        fields.push(buf.to_string())
+        buf.reset()
+        buf_len = 0
+      }
+    } else {
+      buf.write_char(ch)
+      buf_len = buf_len + 1
     }
+  }
+  if buf_len > 0 {
+    fields.push(buf.to_string())
   }
   if fields.length() != 5 {
     return Err(
       "表达式应为 5 段（分 时 日 月 星期），实际 " +
       fields.length().to_string() +
-      " 段",
+      " 段，如 \"38 9 * * *\"",
     )
   }
   let minutes = match parse_field(fields[0], 0, 59, "分钟") {
@@ -327,18 +383,66 @@ fn add_one_minute(t : DateTime) -> DateTime {
 }
 
 ///|
+fn next_month_start(t : DateTime) -> DateTime {
+  if t.month == 12 {
+    { year: t.year + 1, month: 1, day: 1, hour: 0, minute: 0, }
+  } else {
+    { year: t.year, month: t.month + 1, day: 1, hour: 0, minute: 0, }
+  }
+}
+
+///|
+fn next_day_start(t : DateTime) -> DateTime {
+  if t.day >= days_in_month(t.year, t.month) {
+    next_month_start(t)
+  } else {
+    { year: t.year, month: t.month, day: t.day + 1, hour: 0, minute: 0, }
+  }
+}
+
+///|
+fn next_hour_start(t : DateTime) -> DateTime {
+  if t.hour >= 23 {
+    next_day_start(t)
+  } else {
+    { year: t.year, month: t.month, day: t.day, hour: t.hour + 1, minute: 0, }
+  }
+}
+
+///|
 /// 从 from 之后（不含 from 本身）找下一次触发。
-/// 最多向前找 5 年，找不到（如 2 月 30 日）返回 None，不死循环。
+/// 按月/日/时整段跳跃而不是逐分钟扫描：无解表达式（如 2 月 30 日）
+/// 也能在少量步数内确认。最多向前找 5 年，找不到返回 None，不死循环。
 pub fn Cron::next_after(self : Cron, from : DateTime) -> DateTime? {
   let mut t = add_one_minute(from)
-  let limit = 5 * 366 * 24 * 60
-  let mut i = 0
-  while i < limit {
-    if self.matches(t) {
+  while t.year <= from.year + 5 {
+    if !contains(self.months, t.month) {
+      t = next_month_start(t)
+      continue
+    }
+    let dom_ok = contains(self.days, t.day)
+    let dow_ok = contains(self.weekdays, weekday_of(t.year, t.month, t.day))
+    let day_ok = if self.dom_restricted && self.dow_restricted {
+      dom_ok || dow_ok
+    } else if self.dom_restricted {
+      dom_ok
+    } else if self.dow_restricted {
+      dow_ok
+    } else {
+      true
+    }
+    if !day_ok {
+      t = next_day_start(t)
+      continue
+    }
+    if !contains(self.hours, t.hour) {
+      t = next_hour_start(t)
+      continue
+    }
+    if contains(self.minutes, t.minute) {
       return Some(t)
     }
     t = add_one_minute(t)
-    i = i + 1
   }
   None
 }
@@ -391,7 +495,11 @@ pub fn Cron::describe(self : Cron) -> String {
       when = when + weekday_names[self.weekdays[i]]
     }
   } else if self.dom_restricted {
-    when = when + "每月" + join_ints(self.days) + "日"
+    // 已限定月份时说「2月30日」，未限定时说「每月30日」
+    when = when +
+      (if self.months.length() < 12 { "" } else { "每月" }) +
+      join_ints(self.days) +
+      "日"
   } else if self.dow_restricted {
     when = when + "每"
     for i in 0..<self.weekdays.length() {
@@ -402,6 +510,9 @@ pub fn Cron::describe(self : Cron) -> String {
     }
   } else if when.length() == 0 {
     when = "每天"
+  } else {
+    // 只限定了月份：如「1月每天」
+    when = when + "每天"
   }
   let mut at = ""
   if self.hours.length() == 24 && self.minutes.length() == 60 {
