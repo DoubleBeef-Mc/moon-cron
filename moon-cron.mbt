@@ -200,3 +200,78 @@ fn parse_field(
   }
   Ok(values)
 }
+
+///|
+/// 解析 5 段 Cron 表达式：分 时 日 月 星期。
+pub fn parse(expr : String) -> Result[Cron, String] {
+  let fields : Array[String] = []
+  for part in split_by(expr, ' ') {
+    if part.length() > 0 {
+      fields.push(part)
+    }
+  }
+  if fields.length() != 5 {
+    return Err("表达式应为 5 段（分 时 日 月 星期），实际 " + fields.length().to_string() + " 段")
+  }
+  let minutes = match parse_field(fields[0], 0, 59, "分钟") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let hours = match parse_field(fields[1], 0, 23, "小时") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let days = match parse_field(fields[2], 1, 31, "日") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let months = match parse_field(fields[3], 1, 12, "月") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let raw_weekdays = match parse_field(fields[4], 0, 7, "星期") {
+    Ok(v) => v
+    Err(e) => return Err(e)
+  }
+  let weekdays : Array[Int] = []
+  for w in raw_weekdays {
+    let v = if w == 7 { 0 } else { w }
+    if !contains(weekdays, v) {
+      weekdays.push(v)
+    }
+  }
+  Ok({
+    minutes,
+    hours,
+    days,
+    months,
+    weekdays,
+    dom_restricted: fields[2] != "*",
+    dow_restricted: fields[4] != "*",
+  })
+}
+
+///|
+/// 某时间点是否命中。日与星期同时限定时，标准 Cron 语义：满足其一即触发。
+pub fn Cron::matches(self : Cron, t : DateTime) -> Bool {
+  if !contains(self.minutes, t.minute) {
+    return false
+  }
+  if !contains(self.hours, t.hour) {
+    return false
+  }
+  if !contains(self.months, t.month) {
+    return false
+  }
+  let dom_ok = contains(self.days, t.day)
+  let dow_ok = contains(self.weekdays, weekday_of(t.year, t.month, t.day))
+  if self.dom_restricted && self.dow_restricted {
+    dom_ok || dow_ok
+  } else if self.dom_restricted {
+    dom_ok
+  } else if self.dow_restricted {
+    dow_ok
+  } else {
+    true
+  }
+}
