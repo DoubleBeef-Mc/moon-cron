@@ -275,3 +275,63 @@ pub fn Cron::matches(self : Cron, t : DateTime) -> Bool {
     true
   }
 }
+
+///|
+fn add_one_minute(t : DateTime) -> DateTime {
+  let mut year = t.year
+  let mut month = t.month
+  let mut day = t.day
+  let mut hour = t.hour
+  let mut minute = t.minute + 1
+  if minute > 59 {
+    minute = 0
+    hour = hour + 1
+  }
+  if hour > 23 {
+    hour = 0
+    day = day + 1
+  }
+  if day > days_in_month(year, month) {
+    day = 1
+    month = month + 1
+  }
+  if month > 12 {
+    month = 1
+    year = year + 1
+  }
+  { year, month, day, hour, minute }
+}
+
+///|
+/// 从 from 之后（不含 from 本身）找下一次触发。
+/// 最多向前找 5 年，找不到（如 2 月 30 日）返回 None，不死循环。
+pub fn Cron::next_after(self : Cron, from : DateTime) -> DateTime? {
+  let mut t = add_one_minute(from)
+  let limit = 5 * 366 * 24 * 60
+  let mut i = 0
+  while i < limit {
+    if self.matches(t) {
+      return Some(t)
+    }
+    t = add_one_minute(t)
+    i = i + 1
+  }
+  None
+}
+
+///|
+/// 接下来 n 次触发时间。
+pub fn Cron::next_n(self : Cron, from : DateTime, n : Int) -> Array[DateTime] {
+  let out : Array[DateTime] = []
+  let mut cur = from
+  while out.length() < n {
+    match self.next_after(cur) {
+      Some(t) => {
+        out.push(t)
+        cur = t
+      }
+      None => break
+    }
+  }
+  out
+}
