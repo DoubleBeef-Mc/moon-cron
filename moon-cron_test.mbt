@@ -39,7 +39,9 @@ test "parse errors" {
 ///|
 test "next same day and next day" {
   let cron = @moon-cron.parse("38 9 * * *").unwrap()
-  let t1 = cron.next_after({ year: 2026, month: 12, day: 25, hour: 8, minute: 0 }).unwrap()
+  let t1 = cron
+    .next_after({ year: 2026, month: 12, day: 25, hour: 8, minute: 0, })
+    .unwrap()
   assert_eq(t1.to_string(), "2026-12-25 09:38")
   let t2 = cron.next_after(t1).unwrap()
   assert_eq(t2.to_string(), "2026-12-26 09:38")
@@ -48,21 +50,27 @@ test "next same day and next day" {
 ///|
 test "next across month and year" {
   let cron = @moon-cron.parse("0 0 1 1 *").unwrap()
-  let t = cron.next_after({ year: 2026, month: 12, day: 25, hour: 21, minute: 0 }).unwrap()
+  let t = cron
+    .next_after({ year: 2026, month: 12, day: 25, hour: 21, minute: 0, })
+    .unwrap()
   assert_eq(t.to_string(), "2027-01-01 00:00")
 }
 
 ///|
 test "leap day" {
   let cron = @moon-cron.parse("0 12 29 2 *").unwrap()
-  let t = cron.next_after({ year: 2027, month: 3, day: 1, hour: 0, minute: 0 }).unwrap()
+  let t = cron
+    .next_after({ year: 2027, month: 3, day: 1, hour: 0, minute: 0, })
+    .unwrap()
   assert_eq(t.to_string(), "2028-02-29 12:00")
 }
 
 ///|
 test "monthly 31 skips short months" {
   let cron = @moon-cron.parse("0 0 31 * *").unwrap()
-  let t = cron.next_after({ year: 2027, month: 1, day: 31, hour: 0, minute: 0 }).unwrap()
+  let t = cron
+    .next_after({ year: 2027, month: 1, day: 31, hour: 0, minute: 0, })
+    .unwrap()
   assert_eq(t.to_string(), "2027-03-31 00:00")
 }
 
@@ -70,21 +78,26 @@ test "monthly 31 skips short months" {
 test "dom dow or semantics" {
   // 每月1日或周一 00:00；2026-12-25 是周五，下一次是周一 12-28
   let cron = @moon-cron.parse("0 0 1 * 1").unwrap()
-  let t = cron.next_after({ year: 2026, month: 12, day: 25, hour: 0, minute: 0 }).unwrap()
+  let t = cron
+    .next_after({ year: 2026, month: 12, day: 25, hour: 0, minute: 0, })
+    .unwrap()
   assert_eq(t.to_string(), "2026-12-28 00:00")
 }
 
 ///|
 test "impossible date returns none" {
   let cron = @moon-cron.parse("0 0 30 2 *").unwrap()
-  let t = cron.next_after({ year: 2026, month: 1, day: 1, hour: 0, minute: 0 })
+  let t = cron.next_after({ year: 2026, month: 1, day: 1, hour: 0, minute: 0, })
   assert_true(t is None)
 }
 
 ///|
 test "next_n" {
   let cron = @moon-cron.parse("0 9 * * 1").unwrap()
-  let ts = cron.next_n({ year: 2026, month: 12, day: 25, hour: 0, minute: 0 }, 3)
+  let ts = cron.next_n(
+    { year: 2026, month: 12, day: 25, hour: 0, minute: 0, },
+    3,
+  )
   assert_eq(ts.length(), 3)
   assert_eq(ts[0].to_string(), "2026-12-28 09:00")
   assert_eq(ts[1].to_string(), "2027-01-04 09:00")

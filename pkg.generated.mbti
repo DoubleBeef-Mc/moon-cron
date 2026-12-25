@@ -1,0 +1,47 @@
+// Generated file, DON'T EDIT IT
+package "DoubleBeef-Mc/moon-cron"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn days_in_month(Int32, Int32) -> Int32
+
+pub fn is_leap_year(Int32) -> Bool
+
+pub fn parse(String) -> Result[Cron, String]
+
+pub fn weekday_of(Int32, Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Cron {
+  minutes : Array[Int32]
+  hours : Array[Int32]
+  days : Array[Int32]
+  months : Array[Int32]
+  weekdays : Array[Int32]
+  dom_restricted : Bool
+  dow_restricted : Bool
+}
+pub fn Cron::describe(Self) -> String
+pub fn Cron::matches(Self, DateTime) -> Bool
+pub fn Cron::next_after(Self, DateTime) -> DateTime?
+pub fn Cron::next_n(Self, DateTime, Int32) -> Array[DateTime]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DateTime {
+  year : Int32
+  month : Int32
+  day : Int32
+  hour : Int32
+  minute : Int32
+}
+pub fn DateTime::to_string(Self) -> String
+
+// Type aliases
+
+// Traits

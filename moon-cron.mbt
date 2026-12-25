@@ -4,36 +4,42 @@
 
 ///|
 /// 一个本地时间点（不含时区，库不做时区换算）。
+#derive(Eq, Debug)
 pub(all) struct DateTime {
-  year : Int
-  month : Int // 1-12
-  day : Int // 1-31
-  hour : Int // 0-23
-  minute : Int // 0-59
-} derive(Eq, Debug)
+  year : Int32
+  month : Int32 // 1-12
+  day : Int32 // 1-31
+  hour : Int32 // 0-23
+  minute : Int32 // 0-59
+}
 
 ///|
 /// 解析后的 Cron 表达式：每段是允许取值的集合（已排序去重）。
 /// 星期段 0 和 7 都归一为 0（周日）。
+#derive(Eq, Debug)
 pub(all) struct Cron {
-  minutes : Array[Int]
-  hours : Array[Int]
-  days : Array[Int]
-  months : Array[Int]
-  weekdays : Array[Int]
+  minutes : Array[Int32]
+  hours : Array[Int32]
+  days : Array[Int32]
+  months : Array[Int32]
+  weekdays : Array[Int32]
   dom_restricted : Bool // 日段不是 *
   dow_restricted : Bool // 星期段不是 *
-} derive(Eq, Debug)
+}
 
 ///|
-pub fn is_leap_year(year : Int) -> Bool {
+pub fn is_leap_year(year : Int32) -> Bool {
   year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
 ///|
-pub fn days_in_month(year : Int, month : Int) -> Int {
+pub fn days_in_month(year : Int32, month : Int32) -> Int32 {
   if month == 2 {
-    if is_leap_year(year) { 29 } else { 28 }
+    if is_leap_year(year) {
+      29
+    } else {
+      28
+    }
   } else if month == 4 || month == 6 || month == 9 || month == 11 {
     30
   } else if month >= 1 && month <= 12 {
@@ -45,7 +51,7 @@ pub fn days_in_month(year : Int, month : Int) -> Int {
 
 ///|
 /// 自 1970-01-01 起的天数（Howard Hinnant days_from_civil 算法）。
-fn days_from_civil(y0 : Int, m : Int, d : Int) -> Int {
+fn days_from_civil(y0 : Int32, m : Int32, d : Int32) -> Int32 {
   let y = if m <= 2 { y0 - 1 } else { y0 }
   let era = (if y >= 0 { y } else { y - 399 }) / 400
   let yoe = y - era * 400
@@ -57,15 +63,23 @@ fn days_from_civil(y0 : Int, m : Int, d : Int) -> Int {
 
 ///|
 /// 星期几：0=周日 ... 6=周六。1970-01-01 是周四。
-pub fn weekday_of(year : Int, month : Int, day : Int) -> Int {
+pub fn weekday_of(year : Int32, month : Int32, day : Int32) -> Int32 {
   let days = days_from_civil(year, month, day)
   let w = (days + 4) % 7
-  if w < 0 { w + 7 } else { w }
+  if w < 0 {
+    w + 7
+  } else {
+    w
+  }
 }
 
 ///|
-fn pad2(n : Int) -> String {
-  if n < 10 { "0" + n.to_string() } else { n.to_string() }
+fn pad2(n : Int32) -> String {
+  if n < 10 {
+    "0" + n.to_string()
+  } else {
+    n.to_string()
+  }
 }
 
 ///|
@@ -90,7 +104,7 @@ fn split_by(s : String, sep : Char) -> Array[String] {
 }
 
 ///|
-fn parse_uint(s : String) -> Int? {
+fn parse_uint(s : String) -> Int32? {
   if s.length() == 0 {
     return None
   }
@@ -105,7 +119,7 @@ fn parse_uint(s : String) -> Int? {
 }
 
 ///|
-fn contains(xs : Array[Int], v : Int) -> Bool {
+fn contains(xs : Array[Int32], v : Int32) -> Bool {
   for x in xs {
     if x == v {
       return true
@@ -119,11 +133,11 @@ fn contains(xs : Array[Int], v : Int) -> Bool {
 /// lo/hi 为该段合法范围，name 用于报错定位。
 fn parse_field(
   text : String,
-  lo : Int,
-  hi : Int,
+  lo : Int32,
+  hi : Int32,
   name : String,
-) -> Result[Array[Int], String] {
-  let values : Array[Int] = []
+) -> Result[Array[Int32], String] {
+  let values : Array[Int32] = []
   for item in split_by(text, ',') {
     if item.length() == 0 {
       return Err(name + "段有空列表项: " + text)
@@ -174,7 +188,13 @@ fn parse_field(
     }
     if start < lo || end > hi {
       return Err(
-        name + "段越界（合法 " + lo.to_string() + "-" + hi.to_string() + "）: " + item,
+        name +
+        "段越界（合法 " +
+        lo.to_string() +
+        "-" +
+        hi.to_string() +
+        "）: " +
+        item,
       )
     }
     if start > end {
@@ -211,7 +231,11 @@ pub fn parse(expr : String) -> Result[Cron, String] {
     }
   }
   if fields.length() != 5 {
-    return Err("表达式应为 5 段（分 时 日 月 星期），实际 " + fields.length().to_string() + " 段")
+    return Err(
+      "表达式应为 5 段（分 时 日 月 星期），实际 " +
+      fields.length().to_string() +
+      " 段",
+    )
   }
   let minutes = match parse_field(fields[0], 0, 59, "分钟") {
     Ok(v) => v
@@ -233,7 +257,7 @@ pub fn parse(expr : String) -> Result[Cron, String] {
     Ok(v) => v
     Err(e) => return Err(e)
   }
-  let weekdays : Array[Int] = []
+  let weekdays : Array[Int32] = []
   for w in raw_weekdays {
     let v = if w == 7 { 0 } else { w }
     if !contains(weekdays, v) {
@@ -299,7 +323,7 @@ fn add_one_minute(t : DateTime) -> DateTime {
     month = 1
     year = year + 1
   }
-  { year, month, day, hour, minute }
+  { year, month, day, hour, minute, }
 }
 
 ///|
@@ -321,7 +345,7 @@ pub fn Cron::next_after(self : Cron, from : DateTime) -> DateTime? {
 
 ///|
 /// 接下来 n 次触发时间。
-pub fn Cron::next_n(self : Cron, from : DateTime, n : Int) -> Array[DateTime] {
+pub fn Cron::next_n(self : Cron, from : DateTime, n : Int32) -> Array[DateTime] {
   let out : Array[DateTime] = []
   let mut cur = from
   while out.length() < n {
@@ -337,7 +361,7 @@ pub fn Cron::next_n(self : Cron, from : DateTime, n : Int) -> Array[DateTime] {
 }
 
 ///|
-fn join_ints(xs : Array[Int]) -> String {
+fn join_ints(xs : Array[Int32]) -> String {
   let buf = StringBuilder()
   for i in 0..<xs.length() {
     if i > 0 {
@@ -351,7 +375,9 @@ fn join_ints(xs : Array[Int]) -> String {
 ///|
 /// 把表达式翻成人话，如 38 9 * * * → 每天 09:38。
 pub fn Cron::describe(self : Cron) -> String {
-  let weekday_names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+  let weekday_names = [
+    "周日", "周一", "周二", "周三", "周四", "周五", "周六",
+  ]
   let mut when = ""
   if self.months.length() < 12 {
     when = when + join_ints(self.months) + "月"
