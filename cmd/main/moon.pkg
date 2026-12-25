@@ -1,5 +1,6 @@
-// import {
-//   "DoubleBeef-Mc/moon-cron" @lib,
-// }
+import {
+  "DoubleBeef-Mc/moon-cron" @lib,
+  "moonbitlang/core/env",
+}
 
 pkgtype(kind: "executable")
